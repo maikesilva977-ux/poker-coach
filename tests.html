@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Poker Coach - Testes</title>
+  <style>
+    body { margin: 0; padding: 16px; background: #10151c; color: #e8edf2;
+           font-family: system-ui, sans-serif; line-height: 1.4; }
+    h1 { font-size: 1.3rem; }
+    #summary { padding: 14px; border-radius: 10px; background: #26303b; font-weight: bold; }
+    #summary.ok { background: #14532d; }
+    #summary.fail { background: #7f1d1d; }
+    ul { list-style: none; padding: 0; }
+    li { padding: 10px; margin-bottom: 8px; border-radius: 8px; background: #1b232d;
+         border-left: 5px solid #22c55e; overflow-wrap: anywhere; }
+    li.fail { border-left-color: #ef4444; }
+    .card { display: inline-block; min-width: 2.6em; margin: 0 6px 6px 0; padding: 12px 4px;
+            border-radius: 8px; background: #fff; color: #111; text-align: center;
+            font-size: 1.3rem; font-weight: bold; }
+    .card.red { color: #c81e1e; }
+    button { padding: 12px 18px; border: 0; border-radius: 8px; background: #2563eb;
+             color: #fff; font-size: 1rem; }
+  </style>
+
+  <!-- Controle de versão: quando um arquivo mudar, aumente o número depois de ?v= -->
+  <script type="importmap">
+  {
+    "imports": {
+      "engine/cards": "./js/engine/cards.js?v=1",
+      "engine/deck": "./js/engine/deck.js?v=1"
+    }
+  }
+  </script>
+</head>
+<body>
+  <h1>Poker Coach: testes do motor</h1>
+  <div id="summary">Carregando os testes...</div>
+
+  <h2>Amostra de sorteio</h2>
+  <div id="sample"></div>
+  <p id="seed"></p>
+  <button id="again" type="button">Sortear de novo</button>
+
+  <h2>Resultados</h2>
+  <ul id="results"></ul>
+
+  <!-- Avisa na tela se algum arquivo não carregar -->
+  <script>
+    function showLoadError(detail) {
+      var box = document.getElementById('summary');
+      box.className = 'fail';
+      box.textContent = 'Erro ao carregar os arquivos. ' + detail;
+    }
+    window.addEventListener('error', function (event) {
+      var target = event.target;
+      showLoadError(event.message || (target && target.src) || 'Confira os nomes e as pastas.');
+    }, true);
+    setTimeout(function () {
+      var box = document.getElementById('summary');
+      if (box.textContent === 'Carregando os testes...') {
+        showLoadError('Confira se cards.js e deck.js estão na pasta js/engine.');
+      }
+    }, 8000);
+  </script>
+
+  <script type="module">
+    import { createCard, parseCard, cardLabel, cardName, cardColor } from 'engine/cards';
+    import { createOrderedCards, createSeed, shuffle, createDeck } from 'engine/deck';
+
+    const tests = [];
+    const test = (name, fn) => tests.push({ name, fn });
+
+    function check(condition, message) {
+      if (!condition) throw new Error(message);
+    }
+    function mustFail(fn, message) {
+      try { fn(); } catch { return; }
+      throw new Error(message);
+    }
+    const ids = (cards) => cards.map((c) => c.id).join(' ');
+
+    test('O Ás de espadas é criado corretamente', () => {
+      const card = createCard(14, 's');
+      check(card.id === 'As', 'id deveria ser As');
+      check(cardLabel(card) === 'A♠', 'texto deveria ser A♠');
+      check(cardName(card) === 'Ás de espadas', 'nome incorreto');
+      check(cardColor(card) === 'black', 'cor deveria ser preta');
+    });
+
+    test('O texto "Td" vira o 10 de ouros', () => {
+      const card = parseCard('Td');
+      check(card.rank === 10 && card.suit === 'd', 'carta incorreta');
+      check(cardLabel(card) === '10♦', 'texto deveria ser 10♦');
+      check(cardColor(card) === 'red', 'cor deveria ser vermelha');
+    });
+
+    test('Cartas inexistentes são recusadas', () => {
+      mustFail(() => createCard(1, 's'), 'aceitou valor 1');
+      mustFail(() => createCard(14, 'x'), 'aceitou naipe x');
+      mustFail(() => parseCard('10d'), 'aceitou formato errado');
+    });
+
+    test('O baralho tem 52 cartas diferentes', () => {
+      const cards = createOrderedCards();
+      check(cards.length === 52, `tem ${cards.length} cartas`);
+      check(new Set(cards.map((c) => c.id)).size === 52, 'há cartas repetidas');
+    });
+
+    test('Há 13 cartas de cada naipe e 4 de cada valor', () => {
+      const cards = createOrderedCards();
+      for (const suit of 'shdc') {
+        check(cards.filter((c) => c.suit === suit).length === 13, `naipe ${suit} errado`);
+      }
+      for (let rank = 2; rank <= 14; rank++) {
+        check(cards.filter((c) => c.rank === rank).length === 4, `valor ${rank} errado`);
+      }
+    });
+
+    test('Embaralhar não perde, não repete e não altera o original', () => {
+      const original = createOrderedCards();
+      const before = ids(original);
+      const mixed = shuffle(original, 123);
+      check(ids(original) === before, 'a lista original mudou');
+      check(ids(mixed) !== before, 'a ordem não mudou');
+      check(new Set(mixed.map((c) => c.id)).size === 52, 'perdeu ou repetiu cartas');
+    });
+
+    test('A mesma semente repete a mesma ordem', () => {
+      check(ids(createDeck(2026).draw(52)) === ids(createDeck(2026).draw(52)), 'ordens diferentes');
+    });
+
+    test('Sementes diferentes geram ordens diferentes', () => {
+      check(ids(createDeck(1).draw(52)) !== ids(createDeck(2).draw(52)), 'ordens iguais');
+    });
+
+    test('A semente zero também funciona', () => {
+      check(createDeck(0).seed === 0, 'semente perdida');
+      check(createDeck(0).draw(52).length === 52, 'baralho incompleto');
+    });
+
+    test('Sementes inválidas são recusadas', () => {
+      mustFail(() => createDeck(-1), 'aceitou número negativo');
+      mustFail(() => createDeck(1.5), 'aceitou número quebrado');
+      mustFail(() => createDeck(4294967296), 'aceitou número grande demais');
+    });
+
+    test('Uma mão com 4 jogadores usa 13 cartas sem repetir', () => {
+      const deck = createDeck(77);
+      const dealt = [];
+      for (let player = 0; player < 4; player++) dealt.push(...deck.draw(2));
+      dealt.push(...deck.draw(3), ...deck.draw(1), ...deck.draw(1));
+      check(dealt.length === 13, 'quantidade errada');
+      check(new Set(dealt.map((c) => c.id)).size === 13, 'carta repetida');
+      check(deck.remaining() === 39, `restaram ${deck.remaining()}`);
+    });
+
+    test('Não é possível tirar mais cartas do que existem', () => {
+      const deck = createDeck(5);
+      deck.draw(52);
+      mustFail(() => deck.draw(1), 'tirou carta de um baralho vazio');
+      mustFail(() => createDeck(5).draw(0), 'aceitou quantidade zero');
+    });
+
+    test('Em 20.800 sorteios, cada carta sai no topo de forma equilibrada', () => {
+      const counts = {};
+      const base = createOrderedCards();
+      for (let seed = 1; seed <= 20800; seed++) {
+        const id = shuffle(base, seed)[0].id;
+        counts[id] = (counts[id] || 0) + 1;
+      }
+      const values = Object.values(counts);
+      // A média esperada é 400 vezes por carta.
+      check(values.length === 52, 'alguma carta nunca saiu');
+      check(Math.min(...values) > 300 && Math.max(...values) < 500, 'distribuição desequilibrada');
+    });
+
+    // Executa os testes e mostra o resultado
+    const list = document.getElementById('results');
+    let passed = 0;
+    for (const { name, fn } of tests) {
+      const item = document.createElement('li');
+      try {
+        fn();
+        passed++;
+        item.textContent = `✅ ${name}`;
+      } catch (error) {
+        item.className = 'fail';
+        item.textContent = `❌ ${name}: ${error.message}`;
+      }
+      list.appendChild(item);
+    }
+    const summary = document.getElementById('summary');
+    const allOk = passed === tests.length;
+    summary.className = allOk ? 'ok' : 'fail';
+    summary.textContent = `${allOk ? 'Tudo certo!' : 'Há falhas.'} ${passed} de ${tests.length} testes passaram.`;
+
+    // Amostra visual
+    function showSample() {
+      const deck = createDeck(createSeed());
+      const sample = document.getElementById('sample');
+      sample.textContent = '';
+      for (const card of deck.draw(5)) {
+        const element = document.createElement('span');
+        element.className = `card ${cardColor(card)}`;
+        element.textContent = cardLabel(card);
+        element.title = cardName(card);
+        sample.appendChild(element);
+      }
+      document.getElementById('seed').textContent = `Semente deste sorteio: ${deck.seed}`;
+    }
+    document.getElementById('again').addEventListener('click', showSample);
+    showSample();
+  </script>
+</body>
+</html>
